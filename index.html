@@ -187,6 +187,7 @@
     </div>
     <div class="actions">
       <button class="btn btn-primary" id="saveLogosBtn" type="button" disabled>احفظ اللوجو</button>
+      <button class="btn btn-quiet" id="cancelSetupBtn" type="button" hidden>رجوع</button>
     </div>
     <div class="status" id="setupStatus" aria-live="polite"></div>
   </section>
@@ -444,11 +445,15 @@
     pendingLogos = { white: null, black: null };
     setupEl.hidden = false;
     studioEl.hidden = true;
+    var back = $("#cancelSetupBtn");
+    if (back) back.hidden = !logos.ref;
     showPending("white"); showPending("black");
     setupEl.scrollIntoView({ block: "start" });
   }
 
   function wireSetup(){
+    var back = $("#cancelSetupBtn");
+    if (back) back.addEventListener("click", function(){ applyLogos(); });
     [["white","logoWhiteInput"],["black","logoBlackInput"]].forEach(function(pair){
       var k = pair[0], input = document.getElementById(pair[1]);
       input.addEventListener("change", function(){
