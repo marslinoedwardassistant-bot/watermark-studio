@@ -47,7 +47,9 @@
   }
   .drop:hover .pick{background:var(--ink);color:var(--cream)}
 
-  .actions{position:sticky;bottom:0;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:16px 0 14px;margin-top:6px;background:linear-gradient(to top,var(--cream) 62%,rgba(247,244,239,0))}
+  .actions{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:18px 0 14px;margin-top:4px}
+  .actions.is-fixed{position:fixed;inset-inline:0;bottom:0;margin:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(247,244,239,.96);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);z-index:20}
+  body.has-bar{padding-bottom:96px}
   .btn{
     display:inline-flex;align-items:center;justify-content:center;gap:8px;
     border-radius:999px;padding:14px 30px;font:inherit;font-size:15px;font-weight:600;
@@ -92,11 +94,14 @@
   footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
   footer p{margin:0 0 6px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media (max-width:560px){
+    .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  }
   @media (max-width:420px){
     .wrap{padding:18px 14px 40px}
     .drop{padding:30px 14px}
-    .grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
     .btn{padding:13px 22px}
+    .brand{width:165px}
   }
 </style>
 </head>
@@ -117,7 +122,7 @@
     <input type="file" id="fileInput" accept="image/*" multiple class="sr">
   </div>
 
-  <div class="actions">
+  <div class="actions" id="mainActions">
     <button class="btn btn-primary" id="generateBtn" type="button" disabled>Generate</button>
     <button class="btn btn-quiet" id="clearBtn" type="button" disabled>امسح الكل</button>
   </div>
@@ -323,6 +328,10 @@
     clearBtn.disabled = busy || (pending.length === 0 && results.length === 0);
     zipBtn.disabled = busy || results.length === 0;
     genBtn.textContent = busy ? "جاري المعالجة…" : (pending.length ? "Generate (" + pending.length + ")" : "Generate");
+    var bar = document.getElementById("mainActions");
+    var stick = pending.length > 0 || busy;
+    if (bar) bar.classList.toggle("is-fixed", stick);
+    document.body.classList.toggle("has-bar", stick);
   }
 
   function setStatus(text){ statusEl.textContent = text || ""; }
