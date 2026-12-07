@@ -843,6 +843,7 @@
           var vbps = Math.round(Math.min(Math.max(target, 2500000), VIDEO_MAX_BPS));
 
           return videoColor(v, w, h, dur).then(function(color){
+           return seekTo(v, 0).then(function(){
             var logo = logoFor(color);
             var box = logoBox(w, h);
             var canvas = document.createElement("canvas");
@@ -850,6 +851,13 @@
             var ctx = canvas.getContext("2d", { alpha: false });
             ctx.fillStyle = "#000";
             ctx.fillRect(0, 0, w, h);
+
+            try {
+              ctx.drawImage(v, 0, 0, w, h);
+              ctx.globalAlpha = CFG.opacity;
+              ctx.drawImage(logo, box.x, box.y, box.lw, box.lh);
+              ctx.globalAlpha = 1;
+            } catch(e){}
 
             var stream = canvas.captureStream(fps);
             var audio = videoAudio(v);
@@ -936,6 +944,7 @@
                 });
               }
             } catch(e){ stopRec(); }
+           });
           });
         }).catch(function(){ fail(new Error("decode")); });
       }
