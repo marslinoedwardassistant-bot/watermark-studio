@@ -682,7 +682,24 @@
   }
 
   function hasVideoSupport(){
-    return !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && pickVideoMime());
+    return !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
+  }
+
+  // isTypeSupported بيرجّع true لحاجات MediaRecorder بيرفضها، فبنجرّب نبنيه فعلاً
+  function makeRecorder(stream, vbps){
+    var list = [pickVideoMime(), "video/mp4", "video/webm;codecs=vp9,opus",
+                "video/webm;codecs=vp8,opus", "video/webm", ""];
+    for (var i = 0; i < list.length; i++){
+      var m = list[i];
+      if (m === null) continue;
+      var opts = m ? { mimeType: m } : {};
+      if (vbps) { opts.videoBitsPerSecond = vbps; opts.audioBitsPerSecond = AUDIO_BPS; }
+      try {
+        var r = new MediaRecorder(stream, opts);
+        return { rec: r, mime: r.mimeType || m || "" };
+      } catch(e){}
+    }
+    return null;
   }
 
   function fmtDur(s){
@@ -838,17 +855,13 @@
             var audio = videoAudio(v);
             if (audio && audio.track) { try { stream.addTrack(audio.track); } catch(e){} }
 
-            var rec;
-            try {
-              rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: vbps, audioBitsPerSecond: AUDIO_BPS });
-            } catch(e0){
-              try { rec = new MediaRecorder(stream, { mimeType: mime }); }
-              catch(e1){
-                if (audio) audio.close();
-                stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} });
-                return fail(new Error("norecorder"));
-              }
+            var built = makeRecorder(stream, vbps);
+            if (!built) {
+              if (audio) audio.close();
+              stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} });
+              return fail(new Error("norecorder"));
             }
+            var rec = built.rec, recMime = built.mime;
 
             var chunks = [];
             var stopped = false;
@@ -861,7 +874,7 @@
               if (guard) clearInterval(guard);
               if (audio) audio.close();
               stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} });
-              var isMp4 = mime.indexOf("mp4") > -1;
+              var isMp4 = recMime.indexOf("mp4") > -1;
               var blob = new Blob(chunks, { type: isMp4 ? "video/mp4" : "video/webm" });
               if (!blob.size) return fail(new Error("empty"));
               ok({
@@ -978,7 +991,7 @@
       cell.appendChild(x);
       queueEl.appendChild(cell);
     });
-    queueCount.textContent = pending.length ? pending.length + " صورة" : "";
+    queueCount.textContent = pending.length ? pending.length + " ملف" : "";
     syncButtons();
   }
 
@@ -1032,7 +1045,7 @@
       }
       resultEl.appendChild(cell);
     });
-    resultCount.textContent = results.length ? results.length + " صورة" : "";
+    resultCount.textContent = results.length ? results.length + " ملف" : "";
     syncButtons();
   }
 
