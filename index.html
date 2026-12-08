@@ -1087,6 +1087,7 @@
     var x = document.createElement("button");
     x.type = "button"; x.className = "x"; x.textContent = "×"; x.setAttribute("aria-label", "شيل الملف");
     x.addEventListener("click", function(){
+      if (active.indexOf(item) !== -1) { cancelItem(item); return; }
       pending = pending.filter(function(p){ return p.id !== item.id; });
       URL.revokeObjectURL(item.url);
       renderQueue();
@@ -1100,11 +1101,16 @@
     queuePart.hidden = all.length === 0;
     queueEl.innerHTML = "";
     all.forEach(function(item){
-      queueEl.appendChild(makeCell(item, active.indexOf(item) !== -1));
+      queueEl.appendChild(makeCell(item, item.running === true));
     });
     queueCount.textContent = all.length ? all.length + " ملف" : "";
     updateTotalIdle();
     syncButtons();
+  }
+
+  function setRunning(item){
+    active.forEach(function(a){ a.running = (a === item); });
+    renderQueue();
   }
 
   function cancelItem(item){
@@ -1229,6 +1235,7 @@
     renderQueue();
 
     function finishItem(item){
+      item.running = false;
       active = active.filter(function(a){ return a.id !== item.id; });
       done++;
       URL.revokeObjectURL(item.url);
@@ -1241,6 +1248,7 @@
       chain = chain.then(function(){
         var pos = done + 1;
         if (item.cancelled) { finishItem(item); return; }
+        setRunning(item);
         if (item.kind === "video") {
           setStatus("جاري معالجة الفيديو… " + pos + " من " + total);
           return stampVideo(item.file, function(p, cur, dur){
