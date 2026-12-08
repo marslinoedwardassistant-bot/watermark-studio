@@ -1048,6 +1048,9 @@
       media = document.createElement("video");
       media.src = item.url; media.muted = true; media.playsInline = true;
       media.setAttribute("playsinline", ""); media.preload = "metadata";
+      media.addEventListener("loadedmetadata", function(){
+        try { media.currentTime = Math.min(0.15, (media.duration || 1) / 2); } catch(e){}
+      });
     } else {
       media = document.createElement("img");
       media.src = item.url; media.alt = "";
@@ -1226,7 +1229,7 @@
     pending = [];
     active = list.slice();
     list.forEach(function(it){ it.p = 0; it.el = null; });
-    var total = list.length, done = 0;
+    var total = list.length, done = 0, okCount = 0, skipCount = 0;
     setOverall(0, "الإجمالي — 0 من " + total);
     list.forEach(function(it){
       it.cancelled = false;
@@ -1256,11 +1259,12 @@
             setOverall((done + p) / total, "الإجمالي — " + done + " من " + total);
             setStatus("فيديو " + pos + " من " + total + " — " + Math.round(p * 100) + "%");
           }, item.ctl).then(function(r){
+            okCount++;
             results.push({ id: item.id, name: r.name, blob: r.blob, url: URL.createObjectURL(r.blob), color: r.color, kind: "video", info: r.info });
             if (r.info && r.info.muted) setStatus("الفيديو اتعالج، بس المتصفح منع الصوت. جرّب تدوس Generate تاني.");
             renderResults();
           }).catch(function(err){
-            if (err && err.message === "cancelled") { setStatus("وقفت الملف — بكمّل الباقي."); return; }
+            if (err && err.message === "cancelled") { skipCount++; setStatus("وقفت الملف — بكمّل الباقي."); return; }
             var why = (err && err.message === "norecorder")
               ? "المتصفح ده مش بيدعم معالجة الفيديو جوه الصفحة. جرّب من كمبيوتر بكروم."
               : "الفيديو ده مش بيتقرأ في المتصفح (غالبًا HEVC). جرّب تصدّره MP4 H.264.";
@@ -1271,6 +1275,7 @@
         setStatus("جاري المعالجة… " + pos + " من " + total);
         setItemProgress(item, 0);
         return stamp(item.file).then(function(r){
+          okCount++;
           results.push({ id: item.id, name: r.name, blob: r.blob, url: URL.createObjectURL(r.blob), color: r.color, kind: "image" });
           renderResults();
         }).catch(function(){
@@ -1282,8 +1287,8 @@
 
     chain.then(function(){
       busy = false;
-      setOverall(1, "خلص ✓ — " + total + " ملف", true);
-      setStatus(list.length ? "خلصت " + total + " ملف." : "");
+      setOverall(1, skipCount ? ("خلص ✓ — " + okCount + " من " + total + " ملف") : ("خلص ✓ — " + total + " ملف"), true);
+      setStatus(!list.length ? "" : (skipCount ? ("خلصت " + okCount + " من " + total + " ملف، ووقفت " + skipCount + ".") : ("خلصت " + total + " ملف.")));
       renderQueue(); renderResults(); syncButtons();
     });
   }
