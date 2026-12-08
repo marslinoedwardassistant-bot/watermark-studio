@@ -166,10 +166,12 @@
   .ptrack{height:8px;border-radius:999px;background:rgba(60,60,67,.14);overflow:hidden}
   .pfill{height:100%;width:0;background:#007AFF;border-radius:999px;transition:width .25s linear}
   .progress.is-done .pfill{background:#34C759}
-  .cell .pbar{position:absolute;left:8px;right:8px;bottom:8px;height:6px;border-radius:999px;background:rgba(255,255,255,.45);overflow:hidden;z-index:2}
-  .cell .pbar .pfill{height:100%;width:0;background:#fff;border-radius:999px;transition:width .25s linear}
-  .cell .pct{position:absolute;left:8px;right:8px;bottom:22px;font-size:11px;color:#fff;text-align:center;z-index:2;text-shadow:0 1px 3px rgba(0,0,0,.55)}
-  .cell.is-working::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,0) 40%,rgba(0,0,0,.6))}
+  .cell .pfoot{display:flex;align-items:center;gap:8px;padding:7px 8px 8px;background:#fff}
+  .cell .pfoot .track{flex:1 1 auto;height:6px;border-radius:999px;background:rgba(60,60,67,.16);overflow:hidden}
+  .cell .pfoot .pfill{height:100%;width:0;background:#007AFF;border-radius:999px;transition:width .25s linear}
+  .cell .pfoot .pct{flex:0 0 auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:32px;text-align:end}
+  .cell .stop{flex:0 0 auto;border:0;background:#F2F2F7;color:#111;font:inherit;font-size:11px;line-height:1;padding:6px 10px;border-radius:999px;cursor:pointer}
+  .cell .stop:active{background:#E5E5EA}
 
   .status{font-size:13px;color:var(--muted);min-height:20px;margin-top:10px;text-align:center}
 
@@ -853,7 +855,7 @@
     return step();
   }
 
-  function stampVideo(file, onProgress){
+  function stampVideo(file, onProgress, ctl){
     var mime = pickVideoMime();
     return new Promise(function(resolve, reject){
       if (!mime || !HTMLCanvasElement.prototype.captureStream) { reject(new Error("norecorder")); return; }
@@ -966,6 +968,18 @@
               setTimeout(function(){ try { rec.stop(); } catch(e){} }, 220);
             }
 
+            function abort(){
+              if (finished) return;
+              stopped = true;
+              if (progTimer) clearInterval(progTimer);
+              if (guard) clearInterval(guard);
+              try { rec.stop(); } catch(e){}
+              if (audio) { try { audio.close(); } catch(e){} }
+              stream.getTracks().forEach(function(t){ try { t.stop(); } catch(e){} });
+              fail(new Error("cancelled"));
+            }
+            if (ctl) ctl.abort = abort;
+
             v.addEventListener("ended", stopRec);
             guard = setInterval(function(){
               if (stopped) { clearInterval(guard); return; }
@@ -1042,17 +1056,27 @@
       cell.appendChild(tag);
     }
     if (working) {
-      var pct = document.createElement("span");
-      pct.className = "pct";
-      pct.textContent = Math.round((item.p || 0) * 100) + "%";
-      var bar = document.createElement("div");
-      bar.className = "pbar";
+      var foot = document.createElement("div");
+      foot.className = "pfoot";
+      var track = document.createElement("div");
+      track.className = "track";
       var fill = document.createElement("div");
       fill.className = "pfill";
       fill.style.width = Math.round((item.p || 0) * 100) + "%";
-      bar.appendChild(fill);
-      cell.appendChild(pct);
-      cell.appendChild(bar);
+      track.appendChild(fill);
+      var pct = document.createElement("span");
+      pct.className = "pct";
+      pct.textContent = Math.round((item.p || 0) * 100) + "%";
+      var stop = document.createElement("button");
+      stop.type = "button";
+      stop.className = "stop";
+      stop.textContent = "إيقاف";
+      stop.setAttribute("aria-label", "إيقاف الملف ده");
+      stop.addEventListener("click", function(){ cancelItem(item); });
+      foot.appendChild(track);
+      foot.appendChild(pct);
+      foot.appendChild(stop);
+      cell.appendChild(foot);
       item.el = { pct: pct, fill: fill };
       return cell;
     }
@@ -1075,7 +1099,28 @@
       queueEl.appendChild(makeCell(item, active.indexOf(item) !== -1));
     });
     queueCount.textContent = all.length ? all.length + " ملف" : "";
+    updateTotalIdle();
     syncButtons();
+  }
+
+  function cancelItem(item){
+    if (!item || item.cancelled) return;
+    item.cancelled = true;
+    if (item.ctl && item.ctl.abort) { try { item.ctl.abort(); } catch(e){} }
+    if (item.el) item.el.pct.textContent = "وقفت";
+  }
+
+  function updateTotalIdle(){
+    if (busy) return;
+    var ov = $("#overall");
+    if (!ov) return;
+    if (pending.length) {
+      ov.hidden = false;
+      ov.classList.remove("is-done");
+      $("#ovFill").style.width = "0%";
+      $("#ovPct").textContent = "0%";
+      $("#ovText").textContent = "الإجمالي — 0 من " + pending.length;
+    }
   }
 
   function setItemProgress(item, p){
@@ -1172,7 +1217,11 @@
     active = list.slice();
     list.forEach(function(it){ it.p = 0; it.el = null; });
     var total = list.length, done = 0;
-    setOverall(0, "جاري المعالجة… 0 من " + total);
+    setOverall(0, "الإجمالي — 0 من " + total);
+    list.forEach(function(it){
+      it.cancelled = false;
+      it.ctl = { abort: null };
+    });
     renderQueue();
 
     function finishItem(item){
@@ -1180,24 +1229,26 @@
       done++;
       URL.revokeObjectURL(item.url);
       renderQueue();
-      setOverall(done / total, "جاري المعالجة… " + done + " من " + total);
+      setOverall(done / total, "الإجمالي — " + done + " من " + total);
     }
 
     var chain = Promise.resolve();
     list.forEach(function(item){
       chain = chain.then(function(){
         var pos = done + 1;
+        if (item.cancelled) { finishItem(item); return; }
         if (item.kind === "video") {
           setStatus("جاري معالجة الفيديو… " + pos + " من " + total);
           return stampVideo(item.file, function(p, cur, dur){
             setItemProgress(item, p);
-            setOverall((done + p) / total, "فيديو " + pos + " من " + total + " — " + fmtDur(cur) + " من " + fmtDur(dur));
+            setOverall((done + p) / total, "الإجمالي — " + done + " من " + total);
             setStatus("فيديو " + pos + " من " + total + " — " + Math.round(p * 100) + "%");
-          }).then(function(r){
+          }, item.ctl).then(function(r){
             results.push({ id: item.id, name: r.name, blob: r.blob, url: URL.createObjectURL(r.blob), color: r.color, kind: "video", info: r.info });
             if (r.info && r.info.muted) setStatus("الفيديو اتعالج، بس المتصفح منع الصوت. جرّب تدوس Generate تاني.");
             renderResults();
           }).catch(function(err){
+            if (err && err.message === "cancelled") { setStatus("وقفت الملف — بكمّل الباقي."); return; }
             var why = (err && err.message === "norecorder")
               ? "المتصفح ده مش بيدعم معالجة الفيديو جوه الصفحة. جرّب من كمبيوتر بكروم."
               : "الفيديو ده مش بيتقرأ في المتصفح (غالبًا HEVC). جرّب تصدّره MP4 H.264.";
